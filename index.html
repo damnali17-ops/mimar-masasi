@@ -7335,7 +7335,7 @@ function oner(rastgele, kacin) { /* 7 günlük öneri: Pzt–Cum hızlı, Cmt–
 }
 function depo() {
   var s = M.oku("hafta", null) || {};
-  s.adlar = s.adlar && s.adlar.length === 2 ? s.adlar : ["Eylül Sare", "Mustafa"];
+  s.adlar = Array.isArray(s.adlar) ? s.adlar : []; /* adları kullanıcı ekler */
   s.rutin = s.rutin || {};
   ["sabah", "aksam", "ev"].forEach(function (k) { if (!Array.isArray(s.rutin[k])) s.rutin[k] = VARSAYILAN_RUTIN[k].slice(); });
   s.haftalar = s.haftalar || {};
@@ -7464,19 +7464,31 @@ function ciz(kok) {
   });
   cocuklar.appendChild(el("div", { class: "hp-cocuk" }, el("div", { class: "hp-cocuk-ad", text: "Ev" }), isaretListesi(LISTE_ADI.ev, "ev", "-")));
   rutinKart.appendChild(cocuklar);
+  var yeniAd = el("div", { class: "sira" });
+  yeniAd.appendChild(el("button", { type: "button", class: "dugme", id: "hp-kisi-ekle", onclick: function () {
+    var g = el("input", { type: "text", id: "hp-kisi-ad", maxlength: "24", placeholder: "Ad", "aria-label": "Eklenecek kişinin adı", autocomplete: "off" });
+    function tamam() { var a = g.value.trim(); if (!a) { g.focus(); return; } s.adlar.push(a); M.sakla("hafta", s); M.bildir(a + " eklendi"); yenile(); }
+    g.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); tamam(); } });
+    yeniAd.innerHTML = ""; yeniAd.appendChild(g); yeniAd.appendChild(el("button", { type: "button", class: "dugme birincil", id: "hp-kisi-tamam", onclick: tamam }, "Ekle")); yeniAd.appendChild(el("button", { type: "button", class: "dugme sade", onclick: yenile }, "Vazgeç")); g.focus();
+  } }, "+ Kişi ekle"));
+  rutinKart.appendChild(yeniAd);
   rutinKart.appendChild(el("div", { class: "sira" }, el("button", { class: "dugme sade", onclick: function () { duzenle = !duzenle; yenile(); } }, duzenle ? "Düzenlemeyi kapat" : "Adları ve maddeleri düzenle")));
   if (duzenle) {
-    var ad1 = el("input", { type: "text", id: "hp-ad-0", value: s.adlar[0] }), ad2 = el("input", { type: "text", id: "hp-ad-1", value: s.adlar[1] });
+    var adAlan = s.adlar.map(function (a, i) { return el("input", { type: "text", id: "hp-ad-" + i, value: a, maxlength: "24" }); });
     var alanlar = {};
     var form = el("div", { class: "yigin" }, el("div", { class: "izgara dar" },
-      el("label", { class: "alan" }, el("span", { text: "1. çocuk" }), ad1), el("label", { class: "alan" }, el("span", { text: "2. çocuk" }), ad2)));
+      adAlan.map(function (g, i) { return el("label", { class: "alan" }, el("span", { text: (i + 1) + ". kişi (silmek için boş bırakın)" }), g); })));
     ["sabah", "aksam", "ev"].forEach(function (lk) {
       alanlar[lk] = el("textarea", { id: "hp-duz-" + lk, value: s.rutin[lk].join("\n") });
       form.appendChild(el("label", { class: "alan" }, el("span", { text: LISTE_ADI[lk] + " — her satıra bir madde" }), alanlar[lk]));
     });
     form.appendChild(el("div", { class: "sira" },
       el("button", { class: "dugme birincil", onclick: function () {
-        s.adlar = [ad1.value.trim() || "1. çocuk", ad2.value.trim() || "2. çocuk"];
+        /* silinen kişinin işaretleri gider, sonrakiler kendi işaretiyle kalır (işaret anahtarı: gün|liste|sıra|madde) */
+        var yeniSira = [], kalan = [];
+        adAlan.forEach(function (g, i) { var a = g.value.trim(); yeniSira[i] = a ? kalan.push(a) - 1 : -1; });
+        Object.keys(s.haftalar).forEach(function (h2) { var y = {}, isr = s.haftalar[h2].isaret || {}; Object.keys(isr).forEach(function (a) { var p = a.split("|"); if (p[2] !== "-") { if (!(yeniSira[+p[2]] >= 0)) return; p[2] = yeniSira[+p[2]]; } y[p.join("|")] = isr[a]; }); s.haftalar[h2].isaret = y; });
+        s.adlar = kalan;
         ["sabah", "aksam", "ev"].forEach(function (lk) { s.rutin[lk] = alanlar[lk].value.split("\n").map(function (x) { return x.trim(); }).filter(Boolean); });
         duzenle = false; M.sakla("hafta", s); M.bildir("Kaydedildi"); yenile(); } }, "Kaydet"),
       el("button", { class: "dugme sade", onclick: function () { ["sabah", "aksam", "ev"].forEach(function (lk) { alanlar[lk].value = VARSAYILAN_RUTIN[lk].join("\n"); }); } }, "Hazır maddelere dön")));
@@ -7627,7 +7639,7 @@ var EXPENSE = [
   ["Birikim / Yatırım", "Birikim", 5000], ["Acil Durum Fonu", "Birikim", 2000]];
 var GROUPS = ["Zorunlu", "İsteğe Bağlı", "Birikim"];
 var PAY = ["Kredi Kartı", "Nakit"];
-var WHO = ["Ev (ortak)", "Abdullah", "Eylül Sare", "Mustafa"];
+var EV = "Ev (ortak)"; /* öteki kişileri kullanıcı ekler: butce-kisi */
 var TOP_OUT = ["Market / Mutfak", "Ulaşım / Yakıt", "Dışarıda Yemek", "Çocuk Harcamaları / Harçlık", "Sağlık / İlaç", "Giyim", "Eğitim / Okul"];
 var TOP_IN = ["Maaş", "Ek Ders / Ek Gelir", "Kira Geliri"];
 var ICON = { "Maaş": "💼", "Ek Ders / Ek Gelir": "📚", "Kira Geliri": "🏘️", "Sosyal Yardım / Çocuk Yardımı": "🤝", "Diğer Gelir": "➕",
@@ -7666,6 +7678,23 @@ function ayYaz(ym, liste) {
 }
 function hedefler() { var h = {}; EXPENSE.forEach(function (e) { h[e[0]] = e[2]; }); var k = M.oku("butce-hedef", {}); for (var c in k) if (GROUP[c]) h[c] = +k[c] || 0; return h; }
 function sabitler() { return M.oku("butce-sabit", []); }
+/* kişiler: liste hiç kaydedilmediyse eski kayıtlarda geçen adlardan kurulur */
+function kisiKat(l, ad) { ad = String(ad || "").trim().replace(/\s+/g, " ").slice(0, 24); if (!ad) return ""; var v = [EV].concat(l).filter(function (x) { return x.toLocaleLowerCase("tr") === ad.toLocaleLowerCase("tr"); })[0]; if (v) return v; l.push(ad); return ad; }
+function kisiler() { var k = M.oku("butce-kisi", null), l = []; if (Array.isArray(k)) return k; tumHareketler().concat(sabitler()).forEach(function (t) { kisiKat(l, t.who); }); return l; }
+function kimler() { return [EV].concat(kisiler()); }
+function kisiEkle(ad) { var l = kisiler().slice(); ad = kisiKat(l, ad); if (ad) M.sakla("butce-kisi", l); return ad; }
+/* "+ Kişi ekle" düğmesi; dokununca yerinde ad alanı açılır */
+function kisiAlani(bitince) {
+  var kutu = el("div", { class: "sira bt-kisi-ekle" });
+  function kapali() { kutu.innerHTML = ""; kutu.appendChild(el("button", { type: "button", class: "dugme", "data-kisi-ekle": "1", onclick: acik }, "+ Kişi ekle")); }
+  function acik() {
+    var g = el("input", { type: "text", maxlength: "24", placeholder: "Ad", "aria-label": "Eklenecek kişinin adı", autocomplete: "off" });
+    function tamam() { var ad = kisiEkle(g.value); if (!ad) { g.focus(); return; } M.bildir(ad + " listede"); kapali(); bitince(ad); }
+    g.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); tamam(); } });
+    kutu.innerHTML = ""; kutu.appendChild(g); kutu.appendChild(el("button", { type: "button", class: "dugme birincil", "data-kisi-tamam": "1", onclick: tamam }, "Ekle")); kutu.appendChild(el("button", { type: "button", class: "dugme sade", onclick: kapali }, "Vazgeç")); g.focus();
+  }
+  kapali(); return kutu;
+}
 function yeniId() { return "t" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 function ekle(t) { var ym = t.date.slice(0, 7), l = ayOku(ym); l.push(t); ayYaz(ym, l); }
 function tumHareketler() { var h = []; aylar().forEach(function (ym) { h = h.concat(ayOku(ym)); }); return h; }
@@ -7701,7 +7730,7 @@ function iceAktar(metin) {
   var d = JSON.parse(metin);
   if (d && !Array.isArray(d.txs) && d.ab_tx_v1) { /* ham localStorage dökümü */
     var coz = function (x, v) { try { return typeof x === "string" ? JSON.parse(x) : (x || v); } catch (e) { return v; } };
-    d = { txs: coz(d.ab_tx_v1, []), targets: coz(d.ab_targets_v1, {}), fixed: coz(d.ab_fixed_v1, []) };
+    d = { txs: coz(d.ab_tx_v1, []), targets: coz(d.ab_targets_v1, {}), fixed: coz(d.ab_fixed_v1, []), kisiler: coz(d.ab_people_v1, null) };
   }
   if (!d || !Array.isArray(d.txs)) throw new Error("Bu metin bir Aile Bütçesi yedeği değil");
   var mevcut = tumHareketler(), idler = {}, anahtarlar = {}, yeni = {}, eklenen = 0, atlanan = 0, bozuk = 0;
@@ -7723,13 +7752,14 @@ function iceAktar(metin) {
     var sb = sabitler(), var_ = {}; sb.forEach(function (f) { var_[f.id] = 1; var_[(f.name || "") + "|" + (f.cat || "")] = 1; });
     d.fixed.forEach(function (f) {
       if (!f || !f.name || var_[f.id] || var_[f.name + "|" + (f.cat || "")]) return;
-      sb.push({ id: f.id || yeniId(), name: f.name, cat: f.cat || "Diğer Gider", k: f.k != null ? +f.k : kurus(f.amount), pay: f.pay || PAY[0], who: f.who || WHO[0] }); ss++;
+      sb.push({ id: f.id || yeniId(), name: f.name, cat: f.cat || "Diğer Gider", k: f.k != null ? +f.k : kurus(f.amount), pay: f.pay || PAY[0], who: f.who || EV }); ss++;
     });
     M.sakla("butce-sabit", sb);
   }
+  if (M.oku("butce-kisi", null) || Array.isArray(d.kisiler)) { var kl = kisiler().slice(); (d.kisiler || []).concat(d.txs.map(function (t) { return t && t.who; }), (d.fixed || []).map(function (f) { return f && f.who; })).forEach(function (a) { kisiKat(kl, a); }); M.sakla("butce-kisi", kl); }
   return { eklenen: eklenen, atlanan: atlanan, bozuk: bozuk, hedef: hs, sabit: ss };
 }
-window.MasaButce = { INCOME: INCOME, EXPENSE: EXPENSE, WHO: WHO, PAY: PAY, kurus: kurus, ozet: ozet, csvSatirlar: csvSatirlar, iceAktar: iceAktar, ayOku: ayOku, tumHareketler: tumHareketler };
+window.MasaButce = { INCOME: INCOME, EXPENSE: EXPENSE, kimler: kimler, kisiEkle: kisiEkle, PAY: PAY, kurus: kurus, ozet: ozet, csvSatirlar: csvSatirlar, iceAktar: iceAktar, ayOku: ayOku, tumHareketler: tumHareketler };
 
 function buAy() { return T.iso(T.bugun()).slice(0, 7); }
 function ayAdi(ym) { var p = ym.split("-"); return MONTHS[+p[1] - 1] + " " + p[0]; }
@@ -7744,7 +7774,7 @@ M.modul({
     var o = ozet(l); return MONTHS[+ym.slice(5) - 1] + ": gider " + M.tl(o.gider / 100, false) + " · kalan " + M.tl(o.kalan / 100, false);
   },
   ciz: function (kok) {
-    var d = { sekme: M.oku("butce-sekme", "ekle"), ay: buAy(), tur: "Gider", kat: null, kim: WHO[0], odeme: PAY[0], tumu: false };
+    var d = { sekme: M.oku("butce-sekme", "ekle"), ay: buAy(), tur: "Gider", kat: null, kim: EV, odeme: PAY[0], tumu: false };
     var serit = el("div", { class: "bt-sekmeler", role: "tablist" }), govde = el("div", { class: "yigin", style: "gap:18px" });
     kok.appendChild(serit); kok.appendChild(govde);
     var SEKME = [["ekle", "Ekle"], ["sabit", "Sabitler"], ["hareket", "Hareketler"], ["ozet", "Özet"], ["butce", "Bütçe"], ["aktar", "Aktar"]];
@@ -7809,7 +7839,8 @@ M.modul({
       function odemeCiz() {
         odemeKutu.innerHTML = "";
         odemeKutu.appendChild(el("span", { class: "etiket", text: "Kim için" }));
-        odemeKutu.appendChild(secenek(WHO, d.kim, function (x) { d.kim = x; odemeCiz(); }));
+        odemeKutu.appendChild(secenek(kimler(), d.kim, function (x) { d.kim = x; odemeCiz(); }));
+        odemeKutu.appendChild(kisiAlani(function (ad) { d.kim = ad; odemeCiz(); }));
         if (d.tur === "Gider") { odemeKutu.appendChild(el("span", { class: "etiket", text: "Ödeme" })); odemeKutu.appendChild(secenek(PAY, d.odeme, function (x) { d.odeme = x; odemeCiz(); })); }
       }
       var turKutu = el("div");
@@ -7847,7 +7878,7 @@ M.modul({
           var k = kurus(g.value); if (!(k > 0)) { M.bildir("Önce tutarı yazın"); return; }
           if (yapildi && !b.dataset.emin) { b.dataset.emin = "1"; b.textContent = "Bu ay eklendi — yine ekle?"; return; }
           var gun = tarihAl(); if (gun.slice(0, 7) !== ym) gun = ym + "-01";
-          ekle({ id: yeniId(), date: gun, kind: "Gider", cat: f.cat || "Diğer Gider", k: k, pay: f.pay || PAY[0], who: f.who || WHO[0], note: f.name, fixedId: f.id, ts: Date.now() });
+          ekle({ id: yeniId(), date: gun, kind: "Gider", cat: f.cat || "Diğer Gider", k: k, pay: f.pay || PAY[0], who: f.who || EV, note: f.name, fixedId: f.id, ts: Date.now() });
           M.bildir(f.name + " eklendi"); ciz(); } }, yapildi ? "✓ Eklendi" : "Ekle");
         kutu.appendChild(el("div", { class: "bt-sabit" }, el("div", { class: "yigin", style: "gap:0;flex:1;min-width:120px" }, el("b", { text: ic(f.cat) + " " + f.name }), el("span", { class: "kucuk soluk", text: sh(f.cat) + " · " + f.who + " · " + f.pay })), g, b));
       });
@@ -7875,15 +7906,24 @@ M.modul({
       var kat = el("select", { id: "bt-sb-kat" }, el("option", { value: "", text: "Kategori seç" }));
       GROUPS.forEach(function (g) { var og = el("optgroup", { label: g }); EXPENSE.forEach(function (e) { if (e[1] === g) og.appendChild(el("option", { value: e[0], text: ic(e[0]) + " " + e[0] })); }); kat.appendChild(og); });
       var kim = el("select", { id: "bt-sb-kim" }), od = el("select", { id: "bt-sb-odeme" });
-      WHO.forEach(function (w) { kim.appendChild(el("option", { value: w, text: w })); }); PAY.forEach(function (p) { od.appendChild(el("option", { value: p, text: p })); });
+      kimler().forEach(function (w) { kim.appendChild(el("option", { value: w, text: w })); }); PAY.forEach(function (p) { od.appendChild(el("option", { value: p, text: p })); });
       var uy = el("div", { class: "kucuk", style: "color:var(--kritik)" });
       govde.appendChild(el("div", { class: "kart" }, el("h3", { text: "Sabit gider tanımla" }),
         el("div", { class: "izgara" }, el("label", { class: "alan" }, el("span", { text: "Ad" }), ad), el("label", { class: "alan" }, el("span", { text: "Kategori" }), kat), el("label", { class: "alan" }, el("span", { text: "Aylık tutar (₺)" }), tut),
-          el("label", { class: "alan" }, el("span", { text: "Kim için" }), kim), el("label", { class: "alan" }, el("span", { text: "Ödeme" }), od)),
+          el("label", { class: "alan" }, el("span", { text: "Kim için" }), kim, kisiAlani(function (a) { if (![].some.call(kim.options, function (o) { return o.value === a; })) kim.appendChild(el("option", { value: a, text: a })); kim.value = a; kisiCiz(); })), el("label", { class: "alan" }, el("span", { text: "Ödeme" }), od)),
         uy, el("div", null, el("button", { class: "dugme birincil", id: "bt-sb-ekle", onclick: function () {
           if (!ad.value.trim()) { uy.textContent = "Bir ad yazın."; return; }
           if (!kat.value) { uy.textContent = "Kategori seçin."; return; }
           sb.push({ id: yeniId(), name: ad.value.trim(), cat: kat.value, k: kurus(tut.value), who: kim.value, pay: od.value }); M.sakla("butce-sabit", sb); ciz(); } }, "Tanımı ekle"))));
+      var kisiKart = el("div", { class: "kart", id: "bt-kisiler" }); govde.appendChild(kisiKart);
+      function kisiCiz() {
+        kisiKart.innerHTML = ""; kisiKart.appendChild(el("h3", { text: "Kişiler" }));
+        var l = kisiler(); if (!l.length) kisiKart.appendChild(el("p", { class: "kucuk soluk", text: "Henüz kişi eklenmedi. \"Kim için\" alanından eklenir." }));
+        l.forEach(function (a) { kisiKart.appendChild(el("div", { class: "bt-hareket" }, el("b", { style: "flex:1", text: a }), el("button", { class: "dugme kucuk sade", "data-kisi-sil": a, onclick: function () {
+          if (!this.dataset.emin) { this.dataset.emin = "1"; this.textContent = "Silinsin mi?"; return; }
+          M.sakla("butce-kisi", kisiler().filter(function (x) { return x !== a; })); if (d.kim === a) d.kim = EV; M.bildir("Silindi; eski kayıtlarda adı durur"); ciz(); } }, "Sil"))); });
+      }
+      kisiCiz();
       if (sb.length) {
         var k = el("div", { class: "kart" }, el("h3", { text: "Tanımlı sabit giderler" })), top = 0;
         sb.forEach(function (f) {
@@ -7933,7 +7973,7 @@ M.modul({
         var k = el("div", { class: "kart" }, el("h3", { text: baslik }));
         a.forEach(function (x) { k.appendChild(cubuk(x, nesne[x], o.gider)); }); govde.appendChild(k);
       }
-      dagilim("Kime göre (gider)", o.kisi, WHO); dagilim("Ödeme yöntemine göre", o.odeme, PAY);
+      dagilim("Kime göre (gider)", o.kisi, kimler()); dagilim("Ödeme yöntemine göre", o.odeme, PAY);
     }
 
     /* ---------- 5 · Bütçe ---------- */
